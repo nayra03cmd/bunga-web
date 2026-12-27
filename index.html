@@ -79,7 +79,7 @@
     #ui-frame.expanded #name-box {
       max-height: 44px;
       opacity: 1;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
 
     #name-input {
@@ -101,6 +101,54 @@
 
     #name-input:focus {
       border-color: #60a5fa;
+    }
+
+    #desc-box {
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin-bottom: 0;
+      transition:
+        max-height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.4s ease,
+        margin-bottom 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #ui-frame.expanded #desc-box {
+      max-height: 82px;
+      opacity: 1;
+      margin-bottom: 12px;
+    }
+
+    #desc-input {
+      width: 100%;
+      max-width: 220px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background-color: #141826;
+      color: #ffffff;
+      font-size: 11px;
+      line-height: 1.35;
+      resize: none;
+      outline: none;
+    }
+
+    #desc-input::placeholder {
+      color: #94a3b8;
+    }
+
+    #desc-input:focus {
+      border-color: #60a5fa;
+    }
+
+    #desc-counter {
+      max-width: 220px;
+      margin: 3px auto 0;
+      font-size: 10px;
+      color: #94a3b8;
+      text-align: right;
     }
 
     .word-item {
@@ -144,9 +192,9 @@
       border: none;
       border-radius: 6px;
       padding: 8px 16px;
-      white-space:nowrap;
+      white-space: nowrap;
       flex-shrink: 0;
-      widht: fit content;
+      width: fit-content;
       cursor: pointer;
       opacity: 0;
       transform: scale(0.55);
@@ -158,6 +206,11 @@
       transform: scale(1);
     }
 
+    .choice-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     #yes-btn {
       background-color: #2ecc71;
       color: #0f172a;
@@ -166,6 +219,14 @@
     #no-btn {
       background-color: #e74c3c;
       color: #ffffff;
+    }
+
+    #cooldown-info {
+      max-width: 240px;
+      margin: 8px auto 0;
+      font-size: 11px;
+      color: #cbd5e1;
+      min-height: 14px;
     }
 
     #caption-label {
@@ -215,16 +276,27 @@
       <input
         id="name-input"
         type="text"
-        maxlength="40"
-        placeholder="Nama kamu..."
+        minlength="3"
+        maxlength="6"
+        placeholder="Nama kamu (3-6 huruf)..."
         autocomplete="off"
         required
       />
+    </div>
+    <div id="desc-box">
+      <textarea
+        id="desc-input"
+        maxlength="60"
+        placeholder="Deskripsi opsional (1-60 huruf)..."
+        autocomplete="off"
+      ></textarea>
+      <div id="desc-counter">0 / 60</div>
     </div>
     <div id="btn-area">
       <button id="yes-btn" class="choice-btn" type="button">MAWUU BGT</button>
       <button id="no-btn" class="choice-btn" type="button">ga deh</button>
     </div>
+    <div id="cooldown-info" aria-live="polite"></div>
   </div>
 
   <div id="caption-label"></div>
@@ -237,8 +309,11 @@
     const uiFrame = document.getElementById("ui-frame");
     const wordsRow = document.getElementById("words-row");
     const nameInput = document.getElementById("name-input");
+    const descInput = document.getElementById("desc-input");
+    const descCounter = document.getElementById("desc-counter");
     const yesBtn = document.getElementById("yes-btn");
     const noBtn = document.getElementById("no-btn");
+    const cooldownInfo = document.getElementById("cooldown-info");
     const captionLabel = document.getElementById("caption-label");
     const backBtn = document.getElementById("back-btn");
 
@@ -250,6 +325,12 @@
     const BASE_Y = -165;
     const STEM_LENGTH = 175;
     const FLOOR_Y = -205;
+
+    const MIN_NAMA_LEN = 3;
+    const MAX_NAMA_LEN = 6;
+    const MAX_DESC_LEN = 60;
+    const COOLDOWN_MS = 5 * 60 * 1000;
+    const COOLDOWN_STORAGE_KEY = "bunga_choice_lock_until";
 
     const SCATTER_OFFSETS = [
       [-120, 6, -125],
@@ -466,6 +547,52 @@
       captionLabel.textContent = "";
     }
 
+    function picuGetarHp(pola = [90, 40, 90]) {
+      try {
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          navigator.vibrate(pola);
+        }
+      } catch (_) {}
+    }
+
+    function updateDescCounter() {
+      if (!descInput || !descCounter) return;
+      descCounter.textContent = `${descInput.value.length} / ${MAX_DESC_LEN}`;
+    }
+
+    function getRemainingCooldownMs() {
+      const lockUntil = Number(localStorage.getItem(COOLDOWN_STORAGE_KEY) || 0);
+      return Math.max(0, lockUntil - Date.now());
+    }
+
+    function formatRemainingCooldown(ms) {
+      const totalSeconds = Math.ceil(ms / 1000);
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
+      return `${minutes}:${String(seconds).padStart(2, "0")}`;
+    }
+
+    function syncCooldownUI() {
+      const remaining = getRemainingCooldownMs();
+      const isLocked = remaining > 0;
+
+      if (yesBtn) yesBtn.disabled = isLocked;
+      if (noBtn) noBtn.disabled = isLocked;
+
+      if (cooldownInfo) {
+        cooldownInfo.textContent = isLocked
+          ? `Pilihan kamu sudah terkunci. Kamu bisa milih lagi dalam ${formatRemainingCooldown(remaining)}.`
+          : "";
+      }
+      return remaining;
+    }
+
+    function startCooldownLock() {
+      const lockUntil = Date.now() + COOLDOWN_MS;
+      localStorage.setItem(COOLDOWN_STORAGE_KEY, String(lockUntil));
+      syncCooldownUI();
+    }
+
     function startQuestionIntro() {
       clearIntroTimers();
       hideCaption();
@@ -487,6 +614,9 @@
       uiFrame.classList.remove("expanded");
       wordsRow.innerHTML = "";
       nameInput.value = "";
+      if (descInput) descInput.value = "";
+      updateDescCounter();
+      syncCooldownUI();
       yesBtn.classList.remove("show");
       noBtn.classList.remove("show");
       uiFrame.style.display = "block";
@@ -510,9 +640,15 @@
         setTimeout(() => {
           uiFrame.classList.add("expanded");
           yesBtn.classList.add("show");
+          syncCooldownUI();
         }, btnDelay)
       );
-      state.introTimers.push(setTimeout(() => noBtn.classList.add("show"), btnDelay + 190));
+      state.introTimers.push(
+        setTimeout(() => {
+          noBtn.classList.add("show");
+          syncCooldownUI();
+        }, btnDelay + 190)
+      );
     }
 
     function getCurvedStemAndHead(growT, witherT, swayOffsetX = 0) {
@@ -932,21 +1068,73 @@
     }
 
     const FORMSPREE_ENDPOINT = "https://formspree.io/f/xkjbkyvl";
-    
-function cekNamaWajib() {
-  const nama = nameInput ? nameInput.value.trim() : "";
-  if (!nama) {
-    alert("Isi nama kamu dulu ya sebelum memilih!");
-    if (nameInput) nameInput.focus();
-    return null;
-  }
-  return nama;
-}
 
-    function kirimPilihanKeEmail(pilihan) {
+    if (nameInput) {
+      nameInput.addEventListener("input", () => {
+        if (nameInput.value.length > MAX_NAMA_LEN) {
+          nameInput.value = nameInput.value.slice(0, MAX_NAMA_LEN);
+          picuGetarHp([90, 40, 90]);
+        }
+      });
+    }
+
+    if (descInput) {
+      descInput.addEventListener("input", () => {
+        if (descInput.value.length > MAX_DESC_LEN) {
+          descInput.value = descInput.value.slice(0, MAX_DESC_LEN);
+          picuGetarHp([90, 40, 90]);
+        }
+        updateDescCounter();
+      });
+    }
+
+    function cekNamaWajib() {
+      const nama = nameInput ? nameInput.value.trim() : "";
+      if (!nama) {
+        alert("Isi nama kamu dulu ya sebelum memilih!");
+        if (nameInput) nameInput.focus();
+        return null;
+      }
+      if (nama.length < MIN_NAMA_LEN) {
+        alert(`Nama minimal ${MIN_NAMA_LEN} huruf ya!`);
+        if (nameInput) nameInput.focus();
+        return null;
+      }
+      if (nama.length > MAX_NAMA_LEN) {
+        alert(`Nama maksimal ${MAX_NAMA_LEN} huruf ya!`);
+        if (nameInput) nameInput.focus();
+        return null;
+      }
+      return nama;
+    }
+
+    function cekValidasiInput() {
+      const remaining = syncCooldownUI();
+      if (remaining > 0) {
+        alert(
+          `Kamu sudah memilih. Tunggu ${formatRemainingCooldown(remaining)} lagi sebelum memilih kembali.`
+        );
+        return null;
+      }
+
+      const namaTerisi = cekNamaWajib();
+      if (!namaTerisi) return null;
+
+      const deskripsi = descInput ? descInput.value.trim() : "";
+      if (deskripsi.length > MAX_DESC_LEN) {
+        alert(`Deskripsi maksimal ${MAX_DESC_LEN} huruf ya!`);
+        if (descInput) descInput.focus();
+        return null;
+      }
+
+      return {
+        nama: namaTerisi,
+        deskripsi,
+      };
+    }
+
+    function kirimPilihanKeEmail(pilihan, namaPengirim, deskripsi) {
       if (!FORMSPREE_ENDPOINT || FORMSPREE_ENDPOINT.includes("TEMPEL_")) return;
-
-      const namaPengirim = nameInput.value.trim() || "Anonim";
 
       fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
@@ -956,27 +1144,32 @@ function cekNamaWajib() {
         },
         body: JSON.stringify({
           nama: namaPengirim,
+          deskripsi: deskripsi || "-",
           pilihan: pilihan,
           waktu: new Date().toLocaleString("id-ID"),
         }),
       }).catch(() => {});
     }
 
-    yesBtn.addEventListener("click", () => {
-  const namaTerisi = cekNamaWajib();
-  if (!namaTerisi) return;
+    setInterval(syncCooldownUI, 1000);
 
-  kirimPilihanKeEmail("MAWUU BGT");
-  beginSequence("happy", performance.now());
-});
+    yesBtn.addEventListener("click", () => {
+      const data = cekValidasiInput();
+      if (!data) return;
+
+      startCooldownLock();
+      kirimPilihanKeEmail("MAWUU BGT", data.nama, data.deskripsi);
+      beginSequence("happy", performance.now());
+    });
 
     noBtn.addEventListener("click", () => {
-  const namaTerisi = cekNamaWajib();
-  if (!namaTerisi) return;
+      const data = cekValidasiInput();
+      if (!data) return;
 
-  kirimPilihanKeEmail("ga deh");
-  beginSequence("sad", performance.now());
-});
+      startCooldownLock();
+      kirimPilihanKeEmail("ga deh", data.nama, data.deskripsi);
+      beginSequence("sad", performance.now());
+    });
 
     backBtn.addEventListener("click", startQuestionIntro);
 
