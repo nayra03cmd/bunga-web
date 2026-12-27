@@ -1,0 +1,980 @@
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Animasi Tumbuh, Mekar &amp; Layu</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Helvetica, Arial, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #141826;
+      color: #ffffff;
+      transition: background-color 0.35s ease;
+    }
+
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #ui-frame {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.96);
+      background-color: #1e2438;
+      padding: 14px 18px;
+      border-radius: 10px;
+      text-align: center;
+      z-index: 10;
+      max-width: 96vw;
+      transition:
+        padding 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #ui-frame.expanded {
+      padding: 18px 24px 20px;
+      transform: translate(-50%, -50%) scale(1);
+      border-radius: 12px;
+    }
+
+    #words-row {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 0;
+      white-space: nowrap;
+      transition: margin-bottom 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #ui-frame.expanded #words-row {
+      margin-bottom: 14px;
+    }
+
+    .word-item {
+      font-size: 14px;
+      font-weight: bold;
+      color: #1e2438;
+      opacity: 0;
+      transform: translateY(16px) scale(0.94);
+      transition: opacity 0.48s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), color 0.45s ease;
+      flex-shrink: 0;
+    }
+
+    .word-item.show {
+      color: #ffffff;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    #btn-area {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      transition:
+        max-height 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.42s ease;
+    }
+
+    #ui-frame.expanded #btn-area {
+      max-height: 52px;
+      opacity: 1;
+    }
+
+    .choice-btn {
+      font-size: 12px;
+      font-weight: bold;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 14px;
+      cursor: pointer;
+      opacity: 0;
+      transform: scale(0.55);
+      transition: opacity 0.42s ease, transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .choice-btn.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #yes-btn {
+      background-color: #2ecc71;
+      color: #0f172a;
+    }
+
+    #no-btn {
+      background-color: #e74c3c;
+      color: #ffffff;
+    }
+
+    #caption-label {
+      position: fixed;
+      left: 50%;
+      bottom: 12%;
+      transform: translateX(-50%);
+      font-size: 14px;
+      font-weight: bold;
+      color: #ffffff;
+      opacity: 0;
+      transition: opacity 0.55s ease;
+      pointer-events: none;
+      z-index: 10;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    #caption-label.show {
+      opacity: 1;
+    }
+
+    #back-btn {
+      position: fixed;
+      left: 50%;
+      bottom: 5%;
+      transform: translateX(-50%);
+      background-color: #334155;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 6px 14px;
+      cursor: pointer;
+      display: none;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div id="ui-frame">
+    <div id="words-row"></div>
+    <div id="btn-area">
+      <button id="yes-btn" class="choice-btn" type="button">MAWUU</button>
+      <button id="no-btn" class="choice-btn" type="button">ga</button>
+    </div>
+  </div>
+
+  <div id="caption-label"></div>
+  <button id="back-btn" type="button">Back</button>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    const uiFrame = document.getElementById("ui-frame");
+    const wordsRow = document.getElementById("words-row");
+    const yesBtn = document.getElementById("yes-btn");
+    const noBtn = document.getElementById("no-btn");
+    const captionLabel = document.getElementById("caption-label");
+    const backBtn = document.getElementById("back-btn");
+
+    const BG_HAPPY = "#141826";
+    const BG_SAD = "#101420";
+    const QUESTION_WORDS = ["km", "mw", "ga", "bareng", "aku", "terus?"];
+    const NUM_PETALS = 6;
+    const BASE_X = 0;
+    const BASE_Y = -165;
+    const STEM_LENGTH = 175;
+    const FLOOR_Y = -205;
+
+    const SCATTER_OFFSETS = [
+      [-120, 6, -125],
+      [-76, -4, -65],
+      [-34, 10, -155],
+      [30, -2, -40],
+      [78, 8, -110],
+      [124, 2, -85],
+    ];
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace("#", "");
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16),
+      ];
+    }
+
+    function toHexByte(n) {
+      return Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0");
+    }
+
+    function lerpHex(hex1, hex2, t) {
+      const clamped = Math.max(0, Math.min(1, t));
+      const [r1, g1, b1] = hexToRgb(hex1);
+      const [r2, g2, b2] = hexToRgb(hex2);
+      const r = Math.round(lerp(r1, r2, clamped));
+      const g = Math.round(lerp(g1, g2, clamped));
+      const b = Math.round(lerp(b1, b2, clamped));
+      return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
+    }
+
+    function toCanvas(x, y) {
+      return [viewW / 2 + x, viewH / 2 - y];
+    }
+
+    const floatingPetals = Array.from({ length: 8 }, () => ({
+      x: (Math.random() - 0.5) * 330,
+      y: Math.random() * 235 - 90,
+      vx: 0.35 + Math.random() * 0.6,
+      vy: -0.35 + Math.random() * 0.6,
+      angle: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.08,
+      phase: Math.random() * Math.PI * 2,
+      scale: 0.24 + Math.random() * 0.12,
+    }));
+
+    const sparkles = [
+      [-95, 95, 0.0, 0.11, 5.5],
+      [92, 105, 1.3, 0.13, 6.5],
+      [-125, 25, 2.4, 0.09, 4.8],
+      [120, 30, 3.7, 0.12, 6.0],
+      [-65, 145, 4.6, 0.10, 5.2],
+      [68, 142, 5.4, 0.11, 5.8],
+      [0, 165, 0.7, 0.14, 7.0],
+      [-45, 55, 3.1, 0.08, 4.5],
+      [52, 50, 1.9, 0.09, 4.8],
+    ];
+
+    const fireflies = [
+      { x: -135, y: 75, phase: 0.2, speed: 0.07, dx: 0.45, dy: 0.35, r: 3.5 },
+      { x: 135, y: 80, phase: 1.8, speed: 0.08, dx: -0.42, dy: 0.3, r: 3.8 },
+      { x: -105, y: -20, phase: 3.1, speed: 0.06, dx: 0.38, dy: 0.4, r: 3.2 },
+      { x: 110, y: -15, phase: 4.4, speed: 0.075, dx: -0.35, dy: 0.38, r: 3.4 },
+      { x: -30, y: 150, phase: 2.5, speed: 0.085, dx: 0.3, dy: -0.25, r: 3.6 },
+      { x: 40, y: 135, phase: 5.2, speed: 0.065, dx: -0.32, dy: -0.28, r: 3.2 },
+    ];
+
+    const butterflies = [
+      {
+        x: -175,
+        y: 105,
+        perchX: -88,
+        perchY: 56,
+        state: "flying",
+        timer: 0,
+        wingPhase: 0,
+        scale: 2.4,
+        wingColor: "#a8e6cf",
+        accentColor: "#ffd3b6",
+      },
+      {
+        x: 175,
+        y: 115,
+        perchX: 92,
+        perchY: 66,
+        state: "flying",
+        timer: 45,
+        wingPhase: 1.7,
+        scale: 2.4,
+        wingColor: "#ffaaa5",
+        accentColor: "#ffe66d",
+      },
+    ];
+
+    function resetButterflies() {
+      butterflies[0].x = -175;
+      butterflies[0].y = 105;
+      butterflies[0].perchX = -88;
+      butterflies[0].perchY = 56;
+      butterflies[0].state = "flying";
+      butterflies[0].timer = 0;
+
+      butterflies[1].x = 175;
+      butterflies[1].y = 115;
+      butterflies[1].perchX = 92;
+      butterflies[1].perchY = 66;
+      butterflies[1].state = "flying";
+      butterflies[1].timer = 45;
+    }
+
+    function pickSeparatedPerch(bfIndex) {
+      const other = butterflies[1 - bfIndex];
+      const minDist = 115;
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const candidateX =
+          bfIndex === 0
+            ? -125 + Math.random() * 85
+            : 40 + Math.random() * 85;
+        const candidateY = 24 + Math.random() * 68;
+        if (!other || Math.hypot(candidateX - other.perchX, candidateY - other.perchY) >= minDist) {
+          return [candidateX, candidateY];
+        }
+      }
+      return bfIndex === 0 ? [-105, 55] : [105, 65];
+    }
+
+    const sadMotes = Array.from({ length: 14 }, () => ({
+      x: (Math.random() - 0.5) * 360,
+      y: Math.random() * 330 - 180,
+      vx: (Math.random() - 0.5) * 0.44,
+      vy: -0.85 + Math.random() * 0.5,
+      phase: Math.random() * Math.PI * 2,
+      radius: 1.8 + Math.random() * 1.4,
+    }));
+
+    function createWitherDriftPetal(fromTopSide = true) {
+      const sideSign = Math.random() < 0.5 ? -1 : 1;
+      return {
+        x: sideSign * (95 + Math.random() * 95),
+        y: fromTopSide ? 115 + Math.random() * 65 : Math.random() * 260 - 140,
+        vx: -sideSign * (0.3 + Math.random() * 0.42),
+        vy: -(0.72 + Math.random() * 0.52),
+        angle: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.032,
+        phase: Math.random() * Math.PI * 2,
+        scale: 0.34 + Math.random() * 0.14,
+      };
+    }
+
+    const witherDriftPetals = Array.from({ length: 9 }, () => createWitherDriftPetal(false));
+
+    function resetWitherDriftPetals() {
+      witherDriftPetals.forEach((p, idx) => {
+        const fresh = createWitherDriftPetal(true);
+        fresh.y = 155 - idx * 30;
+        Object.assign(p, fresh);
+      });
+    }
+
+    let state = {
+      visible: false,
+      growT: 0,
+      bloomT: 0,
+      witherT: 0,
+      swayOffsetX: 0,
+      swayAngleDeg: 0,
+      ambientReady: false,
+      ambientFadeT: 0,
+      witherDriftReady: false,
+      mode: null,
+      phase: "idle",
+      phaseStart: 0,
+      tick: 0,
+      introTimers: [],
+    };
+
+    function clearIntroTimers() {
+      state.introTimers.forEach((id) => clearTimeout(id));
+      state.introTimers = [];
+    }
+
+    function showCaption(text) {
+      captionLabel.textContent = text;
+      captionLabel.classList.remove("show");
+      requestAnimationFrame(() => {
+        captionLabel.classList.add("show");
+      });
+    }
+
+    function hideCaption() {
+      captionLabel.classList.remove("show");
+      captionLabel.textContent = "";
+    }
+
+    function startQuestionIntro() {
+      clearIntroTimers();
+      hideCaption();
+      backBtn.style.display = "none";
+      document.body.style.backgroundColor = BG_HAPPY;
+
+      state.visible = false;
+      state.growT = 0;
+      state.bloomT = 0;
+      state.witherT = 0;
+      state.swayOffsetX = 0;
+      state.swayAngleDeg = 0;
+      state.ambientReady = false;
+      state.ambientFadeT = 0;
+      state.witherDriftReady = false;
+      state.mode = null;
+      state.phase = "idle";
+
+      uiFrame.classList.remove("expanded");
+      wordsRow.innerHTML = "";
+      yesBtn.classList.remove("show");
+      noBtn.classList.remove("show");
+      uiFrame.style.display = "block";
+
+      const wordStepMs = 210;
+      const labels = QUESTION_WORDS.map((word) => {
+        const span = document.createElement("span");
+        span.className = "word-item";
+        span.textContent = word;
+        wordsRow.appendChild(span);
+        return span;
+      });
+
+      labels.forEach((lbl, idx) => {
+        const t = setTimeout(() => lbl.classList.add("show"), idx * wordStepMs);
+        state.introTimers.push(t);
+      });
+
+      const btnDelay = QUESTION_WORDS.length * wordStepMs + 340;
+      state.introTimers.push(
+        setTimeout(() => {
+          uiFrame.classList.add("expanded");
+          yesBtn.classList.add("show");
+        }, btnDelay)
+      );
+      state.introTimers.push(setTimeout(() => noBtn.classList.add("show"), btnDelay + 190));
+    }
+
+    function getCurvedStemAndHead(growT, witherT, swayOffsetX = 0) {
+      const activeLen = STEM_LENGTH * growT;
+      const points = [[BASE_X, BASE_Y]];
+
+      if (activeLen <= 0) {
+        return { points, headX: BASE_X, headY: BASE_Y, headingDeg: 90 };
+      }
+
+      const segments = 40;
+      const segLen = activeLen / segments;
+      let x = BASE_X;
+      let y = BASE_Y;
+      const maxBendDeg = 315 * witherT;
+      let heading = 90;
+
+      for (let i = 0; i < segments; i++) {
+        const frac = (i + 1) / segments;
+        heading += -(maxBendDeg * Math.pow(frac, 0.95)) / segments;
+        const rad = (heading * Math.PI) / 180;
+        x += segLen * Math.cos(rad);
+        y += segLen * Math.sin(rad);
+        points.push([x + swayOffsetX * Math.pow(frac, 1.35), y]);
+      }
+
+      const [headX, headY] = points[points.length - 1];
+      return { points, headX, headY, headingDeg: heading };
+    }
+
+    function drawLeafShape(cx, cy, headingDeg, flip, scale, droop, fillColor, borderColor) {
+      if (scale <= 0.01) return;
+      const [px, py] = toCanvas(cx, cy);
+      const rad = -((headingDeg - 38 * droop * flip) * Math.PI) / 180;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rad);
+      ctx.scale(scale, scale * flip);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(28, -22, 54, 0);
+      ctx.quadraticCurveTo(28, 22, 0, 0);
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPetalShape(cx, cy, length, width, headingDeg, fillColor, borderColor) {
+      const [px, py] = toCanvas(cx, cy);
+      const rad = -(headingDeg * Math.PI) / 180;
+      const lenPx = length * 0.72;
+      const widPx = Math.max(4, width * 0.95);
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rad);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(lenPx * 0.4, -widPx, lenPx * 0.85, -widPx * 0.65, lenPx, 0);
+      ctx.bezierCurveTo(lenPx * 0.85, widPx * 0.65, lenPx * 0.4, widPx, 0, 0);
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawFlowerScene() {
+      if (!state.visible) return;
+      const currentBg = state.mode === "sad" || state.witherT > 0.05 ? BG_SAD : BG_HAPPY;
+      const { points, headX, headY, headingDeg } = getCurvedStemAndHead(
+        state.growT,
+        state.witherT,
+        state.swayOffsetX
+      );
+
+      if (points.length > 1) {
+        ctx.save();
+        ctx.beginPath();
+        points.forEach(([x, y], idx) => {
+          const [cx, cy] = toCanvas(x, y);
+          if (idx === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        });
+        ctx.strokeStyle = lerpHex("#2ecc71", "#5c4d42", state.witherT);
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const leafScale = Math.max(0, Math.min(1, (state.growT - 0.25) / 0.75));
+      const leafFill = lerpHex("#27ae60", "#594c34", state.witherT);
+      const leafBorder = lerpHex("#1e8449", "#3d3323", state.witherT);
+
+      if (points.length > 1) {
+        const midIdx = Math.floor(points.length / 2);
+        const [leafX, leafY] = points[midIdx];
+        drawLeafShape(
+          leafX,
+          leafY,
+          165 + state.swayAngleDeg * 0.55,
+          -1,
+          leafScale,
+          state.witherT,
+          leafFill,
+          leafBorder
+        );
+
+        const leafFallRaw = (state.witherT - 0.3) / 0.55;
+        const leafFallT = Math.max(0, Math.min(1, leafFallRaw));
+        const easedLeafFall = Math.pow(leafFallT, 1.5);
+        const lx = lerp(leafX, leafX + 55, easedLeafFall) + 14 * Math.sin(Math.PI * leafFallT);
+        const ly = lerp(leafY, FLOOR_Y + 4, easedLeafFall);
+        const lHeading = 15 - 42 * state.witherT - 65 * easedLeafFall;
+        drawLeafShape(lx, ly, lHeading, 1, leafScale, 0, leafFill, leafBorder);
+      }
+
+      if (state.bloomT > 0 && state.growT > 0) {
+        const sizeScale = 0.22 + 0.78 * state.growT;
+        const fadeT = Math.pow(state.bloomT, 0.45);
+        const petalLength = (28 + 52 * state.bloomT) * sizeScale;
+        const petalWidth = (8 + 20 * state.bloomT) * sizeScale;
+        const fullSpan = 360 * state.bloomT;
+
+        const targetPetalFill = lerpHex("#ff4d79", "#784b32", state.witherT);
+        const targetPetalBorder = lerpHex("#ff85a1", "#5c3b28", state.witherT);
+        const stemBendDelta = headingDeg - 90 + state.swayAngleDeg;
+
+        for (let i = 0; i < NUM_PETALS; i++) {
+          const angle = (i / NUM_PETALS) * fullSpan;
+          const baseHeading = 90 + angle;
+
+          const stagger = Math.max(
+            0,
+            Math.min(1, (state.bloomT * (NUM_PETALS * 1.6) - i * 0.5) / 1.1)
+          );
+          const petalFade = Math.max(fadeT, stagger);
+          const pFill = lerpHex(currentBg, targetPetalFill, petalFade);
+          const pBorder = lerpHex(currentBg, targetPetalBorder, petalFade);
+
+          const fallStart = 0.22 + (i / NUM_PETALS) * 0.52;
+          const fallWindow = 0.28;
+          const rawFall = (state.witherT - fallStart) / fallWindow;
+          const fallT = Math.max(0, Math.min(1, rawFall));
+          const easedFall = Math.pow(fallT, 1.55);
+
+          const bentHeading = baseHeading + stemBendDelta;
+          const [sx, syOff, endRot] = SCATTER_OFFSETS[i % SCATTER_OFFSETS.length];
+          const arcLift = 24 * Math.sin(Math.PI * fallT);
+          const px = lerp(headX, sx, easedFall);
+          const py = lerp(headY, FLOOR_Y + syOff, easedFall) + arcLift;
+          const fallingHeading = lerp(bentHeading, endRot, easedFall);
+
+          drawPetalShape(px, py, petalLength, petalWidth, fallingHeading, pFill, pBorder);
+        }
+
+        const centerRadius = (4 + 16 * state.bloomT) * sizeScale;
+        const targetCenterFill = lerpHex("#ffd166", "#6b5531", state.witherT);
+        const targetCenterBorder = lerpHex("#f39c12", "#4e3d21", state.witherT);
+        const cFill = lerpHex(currentBg, targetCenterFill, fadeT);
+        const cBorder = lerpHex(currentBg, targetCenterBorder, fadeT);
+
+        const [hx, hy] = toCanvas(headX, headY);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(hx, hy, centerRadius * 0.72, 0, Math.PI * 2);
+        ctx.fillStyle = cFill;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = cBorder;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawStarSparkle(x, y, radius, color, alpha = 1) {
+      if (alpha <= 0.01) return;
+      const [cx, cy] = toCanvas(x, y);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - radius, cy);
+      ctx.lineTo(cx + radius, cy);
+      ctx.moveTo(cx, cy - radius);
+      ctx.lineTo(cx, cy + radius);
+      ctx.stroke();
+
+      const diag = radius * 0.6;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - diag, cy - diag);
+      ctx.lineTo(cx + diag, cy + diag);
+      ctx.moveTo(cx - diag, cy + diag);
+      ctx.lineTo(cx + diag, cy - diag);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawFirefly(x, y, baseR, glowAlpha, fadeAlpha = 1) {
+      if (fadeAlpha <= 0.01) return;
+      const [cx, cy] = toCanvas(x, y);
+      const haloR = baseR * (1.8 + 0.8 * glowAlpha);
+      const coreR = Math.max(1.5, baseR * (0.55 + 0.45 * glowAlpha));
+
+      ctx.save();
+      ctx.globalAlpha = fadeAlpha;
+      ctx.beginPath();
+      ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+      ctx.fillStyle = lerpHex(BG_HAPPY, "#9be564", glowAlpha * 0.55);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.fillStyle = lerpHex(BG_HAPPY, "#f6ff8a", glowAlpha);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawButterfly(bf, flapValue, fadeAlpha = 1) {
+      if (fadeAlpha <= 0.01) return;
+      const [cx, cy] = toCanvas(bf.x, bf.y);
+      const s = bf.scale;
+      const wingSpan = Math.max(5 * s, 11.5 * s * Math.abs(flapValue));
+      const wingH = 9 * s;
+
+      ctx.save();
+      ctx.globalAlpha = fadeAlpha;
+      ctx.fillStyle = bf.wingColor;
+      ctx.strokeStyle = bf.accentColor;
+      ctx.lineWidth = Math.max(1.5, 1.5 * s);
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 2 * s);
+      ctx.lineTo(cx - wingSpan, cy - wingH);
+      ctx.lineTo(cx - wingSpan * 0.8, cy + wingH * 0.5);
+      ctx.lineTo(cx, cy + 2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 2 * s);
+      ctx.lineTo(cx + wingSpan, cy - wingH);
+      ctx.lineTo(cx + wingSpan * 0.8, cy + wingH * 0.5);
+      ctx.lineTo(cx, cy + 2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 5 * s);
+      ctx.lineTo(cx, cy + 4 * s);
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = Math.max(2, 2.4 * s);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function updateAndDrawAmbient() {
+      if (state.mode === "happy" && state.ambientReady) {
+        const fade = state.ambientFadeT;
+
+        if (fade > 0.01) {
+          floatingPetals.forEach((p) => {
+            p.x += p.vx + 0.35 * Math.sin(state.tick * 0.05 + p.phase);
+            p.y += p.vy + 0.35 * Math.cos(state.tick * 0.06 + p.phase);
+            p.angle = (p.angle + p.rotSpeed) % (Math.PI * 2);
+            if (p.x > 195) p.x = -185;
+            if (p.y < -130) p.y = 155;
+            else if (p.y > 175) p.y = -105;
+
+            ctx.save();
+            ctx.globalAlpha = fade;
+            drawPetalShape(
+              p.x,
+              p.y,
+              80 * p.scale,
+              28 * p.scale,
+              (p.angle * 180) / Math.PI,
+              "#ff6b93",
+              "#ff9ebb"
+            );
+            ctx.restore();
+          });
+
+          sparkles.forEach(([sx, sy, phase, speed, maxR]) => {
+            const pulse = 0.5 + 0.5 * Math.sin(state.tick * speed + phase);
+            if (pulse > 0.22) {
+              const glowT = (pulse - 0.22) / 0.78;
+              const col = lerpHex(BG_HAPPY, "#ffe066", glowT);
+              const r = Math.max(2, maxR * (0.4 + 0.6 * glowT));
+              drawStarSparkle(sx, sy, r, col, fade);
+            }
+          });
+
+          fireflies.forEach((ff) => {
+            ff.x += ff.dx + 0.25 * Math.sin(state.tick * 0.03 + ff.phase);
+            ff.y += ff.dy + 0.25 * Math.cos(state.tick * 0.035 + ff.phase);
+            if (ff.x < -175 || ff.x > 175) ff.dx *= -1;
+            if (ff.y < -70 || ff.y > 175) ff.dy *= -1;
+            const glow = 0.5 + 0.5 * Math.sin(state.tick * ff.speed + ff.phase);
+            drawFirefly(ff.x, ff.y, ff.r, glow, fade);
+          });
+
+          butterflies.forEach((bf, bfIndex) => {
+            bf.timer += 1;
+            let flapVal = 1;
+            if (bf.state === "flying") {
+              bf.wingPhase += 0.24;
+              const dx = bf.perchX - bf.x;
+              const dy = bf.perchY - bf.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist > 4) {
+                const spd = 1.25;
+                bf.x += (dx / dist) * spd + 0.35 * Math.sin(state.tick * 0.08 + bf.wingPhase);
+                bf.y += (dy / dist) * spd + 0.3 * Math.cos(state.tick * 0.1 + bf.wingPhase);
+              } else {
+                bf.x = bf.perchX;
+                bf.y = bf.perchY;
+                bf.state = "perched";
+                bf.timer = 0;
+              }
+              flapVal = Math.sin(bf.wingPhase);
+            } else {
+              bf.wingPhase += 0.08;
+              flapVal = 0.65 + 0.35 * Math.sin(bf.wingPhase);
+              if (bf.timer > 145) {
+                bf.state = "flying";
+                bf.timer = 0;
+                const [nextX, nextY] = pickSeparatedPerch(bfIndex);
+                bf.perchX = nextX;
+                bf.perchY = nextY;
+              }
+            }
+            drawButterfly(bf, flapVal, fade);
+          });
+        }
+      } else if (state.mode === "sad") {
+        sadMotes.forEach((m) => {
+          m.x += m.vx + 0.22 * Math.sin(state.tick * 0.03 + m.phase);
+          m.y += m.vy;
+          if (m.y < FLOOR_Y - 10) {
+            m.y = 155;
+            m.x = (Math.random() - 0.5) * 350;
+          }
+          const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.tick * 0.05 + m.phase));
+          const col = lerpHex(BG_SAD, "#6b7c93", twinkle);
+          const [cx, cy] = toCanvas(m.x, m.y);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, m.radius, 0, Math.PI * 2);
+          ctx.fillStyle = col;
+          ctx.fill();
+          ctx.restore();
+        });
+
+        if (state.witherDriftReady) {
+          witherDriftPetals.forEach((p) => {
+            const swayX = 0.65 * Math.sin(state.tick * 0.04 + p.phase);
+            p.x += p.vx + swayX;
+            p.y += p.vy;
+            p.angle = (p.angle + p.rotSpeed) % (Math.PI * 2);
+
+            if (p.y < FLOOR_Y - 15) {
+              Object.assign(p, createWitherDriftPetal(true));
+            }
+
+            drawPetalShape(
+              p.x,
+              p.y,
+              84 * p.scale,
+              28 * p.scale,
+              (p.angle * 180) / Math.PI,
+              "#6e4730",
+              "#4f3322"
+            );
+          });
+        }
+      }
+    }
+
+    function beginSequence(selectedMode, now) {
+      clearIntroTimers();
+      hideCaption();
+      resetButterflies();
+      resetWitherDriftPetals();
+      backBtn.style.display = "none";
+      uiFrame.style.display = "none";
+
+      state.visible = true;
+      state.growT = 0;
+      state.bloomT = 0;
+      state.witherT = 0;
+      state.swayOffsetX = 0;
+      state.swayAngleDeg = 0;
+      state.ambientReady = false;
+      state.ambientFadeT = 0;
+      state.witherDriftReady = false;
+      state.mode = selectedMode;
+      state.phase = "grow_bloom";
+      state.phaseStart = now;
+
+      if (selectedMode === "sad") {
+        document.body.style.backgroundColor = BG_SAD;
+      } else {
+        document.body.style.backgroundColor = BG_HAPPY;
+      }
+    }
+
+    const FORMSPREE_ENDPOINT = "https://formspree.io/f/xkjbkyvl";
+
+    function kirimPilihanKeEmail(pilihan) {
+      if (!FORMSPREE_ENDPOINT || FORMSPREE_ENDPOINT.includes("TEMPEL_")) return;
+
+      fetch(FORMSPREE_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: JSON.stringify({
+          pilihan: pilihan,
+          waktu: new Date().toLocaleString("id-ID"),
+        }),
+      }).catch(() => {});
+    }
+
+    yesBtn.addEventListener("click", () => {
+      kirimPilihanKeEmail("MAWUU");
+      beginSequence("happy", performance.now());
+    });
+
+    noBtn.addEventListener("click", () => {
+      kirimPilihanKeEmail("ga");
+      beginSequence("sad", performance.now());
+    });
+
+    backBtn.addEventListener("click", startQuestionIntro);
+
+    function frameLoop(now) {
+      state.tick += 1;
+      ctx.clearRect(0, 0, viewW, viewH);
+
+      if (state.phase === "grow_bloom") {
+        const duration = 1850;
+        const rawT = Math.min(1, (now - state.phaseStart) / duration);
+        const easedT = 0.5 - 0.5 * Math.cos(Math.PI * rawT);
+        state.growT = easedT;
+        state.bloomT = easedT;
+        state.witherT = 0;
+        state.swayOffsetX = 0;
+        state.swayAngleDeg = 0;
+        state.ambientFadeT = 0;
+
+        if (rawT >= 1) {
+          if (state.mode === "happy") {
+            state.phase = "done";
+            state.ambientReady = true;
+            state.ambientFadeT = 0;
+            state.phaseStart = now;
+            backBtn.style.display = "block";
+            showCaption("makasih yaa..");
+          } else {
+            state.phase = "wither";
+            state.phaseStart = now;
+            showCaption("kenapa..?");
+          }
+        }
+      } else if (state.phase === "done" && state.mode === "happy") {
+        const elapsedSec = (now - state.phaseStart) / 1000;
+        const fadeRaw = Math.min(1, elapsedSec / 0.55);
+        state.ambientFadeT = 0.5 - 0.5 * Math.cos(Math.PI * fadeRaw);
+
+        const blendIn = Math.min(1, elapsedSec / 0.9);
+        const smoothBlend = 0.5 - 0.5 * Math.cos(Math.PI * blendIn);
+        const wave = Math.sin(elapsedSec * 1.65) * 18.5 + Math.sin(elapsedSec * 0.85) * 6.5;
+        state.swayOffsetX = wave * smoothBlend;
+        state.swayAngleDeg =
+          (Math.cos(elapsedSec * 1.65) * 7.2 + Math.cos(elapsedSec * 0.85) * 2.5) * smoothBlend;
+      } else if (state.phase === "wither") {
+        const duration = 3500;
+        const rawT = Math.min(1, (now - state.phaseStart) / duration);
+        state.growT = 1;
+        state.bloomT = 1;
+        state.witherT = rawT;
+        state.swayOffsetX = 0;
+        state.swayAngleDeg = 0;
+
+        if (rawT >= 1) {
+          state.phase = "done";
+          state.witherDriftReady = true;
+          backBtn.style.display = "block";
+        }
+
+        if (rawT >= 0.08 && !state.witherDriftReady) {
+          state.witherDriftReady = true;
+        }
+      }
+
+      drawFlowerScene();
+      updateAndDrawAmbient();
+
+      requestAnimationFrame(frameLoop);
+    }
+
+    startQuestionIntro();
+    requestAnimationFrame(frameLoop);
+  </script>
+</body>
+</html>
