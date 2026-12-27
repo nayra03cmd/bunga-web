@@ -218,6 +218,7 @@
         maxlength="40"
         placeholder="Nama kamu..."
         autocomplete="off"
+        required
       />
     </div>
     <div id="btn-area">
@@ -931,6 +932,16 @@
     }
 
     const FORMSPREE_ENDPOINT = "https://formspree.io/f/xkjbkyvl";
+    
+function cekNamaWajib() {
+  const nama = nameInput ? nameInput.value.trim() : "";
+  if (!nama) {
+    alert("Isi nama kamu dulu ya sebelum memilih!");
+    if (nameInput) nameInput.focus();
+    return null;
+  }
+  return nama;
+}
 
     function kirimPilihanKeEmail(pilihan) {
       if (!FORMSPREE_ENDPOINT || FORMSPREE_ENDPOINT.includes("TEMPEL_")) return;
@@ -952,14 +963,20 @@
     }
 
     yesBtn.addEventListener("click", () => {
-      kirimPilihanKeEmail("MAWUU BGT");
-      beginSequence("happy", performance.now());
-    });
+  const namaTerisi = cekNamaWajib();
+  if (!namaTerisi) return;
+
+  kirimPilihanKeEmail("MAWUU BGT");
+  beginSequence("happy", performance.now());
+});
 
     noBtn.addEventListener("click", () => {
-      kirimPilihanKeEmail("ga deh");
-      beginSequence("sad", performance.now());
-    });
+  const namaTerisi = cekNamaWajib();
+  if (!namaTerisi) return;
+
+  kirimPilihanKeEmail("ga deh");
+  beginSequence("sad", performance.now());
+});
 
     backBtn.addEventListener("click", startQuestionIntro);
 
