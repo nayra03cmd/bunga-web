@@ -62,7 +62,45 @@
     }
 
     #ui-frame.expanded #words-row {
-      margin-bottom: 14px;
+      margin-bottom: 10px;
+    }
+
+    #name-box {
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin-bottom: 0;
+      transition:
+        max-height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.4s ease,
+        margin-bottom 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #ui-frame.expanded #name-box {
+      max-height: 44px;
+      opacity: 1;
+      margin-bottom: 12px;
+    }
+
+    #name-input {
+      width: 100%;
+      max-width: 220px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background-color: #141826;
+      color: #ffffff;
+      font-size: 12px;
+      text-align: center;
+      outline: none;
+    }
+
+    #name-input::placeholder {
+      color: #94a3b8;
+    }
+
+    #name-input:focus {
+      border-color: #60a5fa;
     }
 
     .word-item {
@@ -83,9 +121,10 @@
 
     #btn-area {
       display: flex;
+      flex-wrap: nowrap;
       justify-content: center;
       align-items: center;
-      gap: 16px;
+      gap: 10px;
       max-height: 0;
       opacity: 0;
       overflow: hidden;
@@ -100,11 +139,14 @@
     }
 
     .choice-btn {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: bold;
       border: none;
       border-radius: 6px;
-      padding: 6px 14px;
+      padding: 8px 16px;
+      white-space:nowrap;
+      flex-shrink: 0;
+      widht: fit content;
       cursor: pointer;
       opacity: 0;
       transform: scale(0.55);
@@ -169,9 +211,18 @@
 
   <div id="ui-frame">
     <div id="words-row"></div>
+    <div id="name-box">
+      <input
+        id="name-input"
+        type="text"
+        maxlength="40"
+        placeholder="Nama kamu..."
+        autocomplete="off"
+      />
+    </div>
     <div id="btn-area">
-      <button id="yes-btn" class="choice-btn" type="button">MAWUU</button>
-      <button id="no-btn" class="choice-btn" type="button">ga</button>
+      <button id="yes-btn" class="choice-btn" type="button">MAWUU BGT</button>
+      <button id="no-btn" class="choice-btn" type="button">ga deh</button>
     </div>
   </div>
 
@@ -184,6 +235,7 @@
 
     const uiFrame = document.getElementById("ui-frame");
     const wordsRow = document.getElementById("words-row");
+    const nameInput = document.getElementById("name-input");
     const yesBtn = document.getElementById("yes-btn");
     const noBtn = document.getElementById("no-btn");
     const captionLabel = document.getElementById("caption-label");
@@ -433,6 +485,7 @@
 
       uiFrame.classList.remove("expanded");
       wordsRow.innerHTML = "";
+      nameInput.value = "";
       yesBtn.classList.remove("show");
       noBtn.classList.remove("show");
       uiFrame.style.display = "block";
@@ -882,6 +935,8 @@
     function kirimPilihanKeEmail(pilihan) {
       if (!FORMSPREE_ENDPOINT || FORMSPREE_ENDPOINT.includes("TEMPEL_")) return;
 
+      const namaPengirim = nameInput.value.trim() || "Anonim";
+
       fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
         headers: {
@@ -889,6 +944,7 @@
           "Accept": "application/json",
         },
         body: JSON.stringify({
+          nama: namaPengirim,
           pilihan: pilihan,
           waktu: new Date().toLocaleString("id-ID"),
         }),
