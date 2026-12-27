@@ -191,7 +191,7 @@
 
     const BG_HAPPY = "#141826";
     const BG_SAD = "#101420";
-    const QUESTION_WORDS = ["km", "mw", "ga", "bareng", "aku", "terus?"];
+    const QUESTION_WORDS = ["km", "mw", "ga", "jd", "temen", "ak?"];
     const NUM_PETALS = 6;
     const BASE_X = 0;
     const BASE_Y = -165;
@@ -896,12 +896,12 @@
     }
 
     yesBtn.addEventListener("click", () => {
-      kirimPilihanKeEmail("MAWUU");
+      kirimPilihanKeEmail("MAWUU BGT");
       beginSequence("happy", performance.now());
     });
 
     noBtn.addEventListener("click", () => {
-      kirimPilihanKeEmail("ga");
+      kirimPilihanKeEmail("ga deh");
       beginSequence("sad", performance.now());
     });
 
@@ -929,11 +929,11 @@
             state.ambientFadeT = 0;
             state.phaseStart = now;
             backBtn.style.display = "block";
-            showCaption("makasih yaa..");
+            showCaption("YEYY, makasih yaa..");
           } else {
             state.phase = "wither";
             state.phaseStart = now;
-            showCaption("kenapa..?");
+            showCaption("yah, kenapa..?");
           }
         }
       } else if (state.phase === "done" && state.mode === "happy") {
